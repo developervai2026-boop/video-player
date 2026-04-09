@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Universal Video Player (0.1x - 8.0x)</title>
+  <style>
+    :root {
+      --bg: #0a0a0f;
+      --surface: #15151e;
+      --surface-hover: #1e1e2a;
+      --text: #e0e0e8;
+      --text-dim: #88889a;
+      --accent: #6366f1;
+      --accent-hover: #818cf8;
+      --track-bg: #2a2a3a;
+      --thumb: #ffffff;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 16px;
+    }
+    .player-container {
+      width: 100%;
+      max-width: 960px;
+      background: var(--surface);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+    }
+    .video-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16/9;
+      background: #000;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 12px;
+      background: rgba(0,0,0,0.65);
+      backdrop-filter: blur(6px);
+      user-select: none;
+    }
+    .btn {
+      background: none;
+      border: none;
+      color: var(--text);
+      cursor: pointer;
+      padding: 8px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+    }
+    .btn:hover { background: rgba(255,255,255,0.1); }
+    .btn svg { width: 20px; height: 20px; fill: currentColor; }
+    .time { font-size: 13px; font-variant-numeric: tabular-nums; min-width: 95px; text-align: center; color: var(--text-dim); }
+    .slider-group { flex: 1; min-width: 150px; display: flex; align-items: center; gap: 8px; }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      background: var(--track-bg);
+      border-radius: 3px;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px; height: 14px;
+      background: var(--thumb);
+      border-radius: 50%;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+    }
+    .speed-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface-hover);
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+    #speedSlider { width: 60px; }
+    #speedVal { font-size: 13px; min-width: 40px; text-align: center; }
+    .file-btn {
+      margin-left: auto;
+      background: var(--accent);
+      color: white;
+      font-weight: 500;
+      font-size: 13px;
+      padding: 7px 14px;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .file-btn:hover { background: var(--accent-hover); }
+    input[type="file"] { display: none; }
+
+    .modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.85);
+      justify-content: center;
+      align-items: center;
+      z-index: 1000;
+      padding: 20px;
+    }
+    .modal-box {
+      background: var(--surface);
+      padding: 24px;
+      border-radius: 12px;
+      max-width: 450px;
+      width: 100%;
+      text-align: center;
+    }
+    .modal-box h3 { margin-bottom: 10px; }
+    .modal-box p { color: var(--text-dim); font-size: 14px; margin-bottom: 16px; line-height: 1.5; }
+    .progress-bar {
+      width: 100%;
+      height: 6px;
+      background: var(--track-bg);
+      border-radius: 3px;
+      overflow: hidden;
+      margin: 12px 0;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      width: 0%;
+      transition: width 0.3s;
+    }
+    .modal-btn {
+      background: var(--accent);
+      color: white;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .hidden { display: none !important; }
+
+    @media (max-width: 640px) {
+      .controls { gap: 6px; padding: 8px; }
+      .btn { padding: 10px; }
+      .speed-wrap { padding: 3px 6px; }
+      #speedSlider { width: 50px; }
+      .time { font-size: 12px; min-width: 80px; }
+      .file-btn { font-size: 12px; padding: 6px 10px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="player-container">
+  <div class="video-wrap">
+    <video id="player" playsinline crossorigin="anonymous"></video>
+  </div>
+  <div class="controls">
+    <button class="btn" id="playBtn" aria-label="Play/Pause">
+      <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+    </button>
+    <div class="slider-group">
+      <input type="range" id="seek" min="0" max="100" value="0" step="0.1" aria-label="Seek">
+    </div>
+    <div class="time"><span id="curr">0:00</span> / <span id="dur">0:00</span></div>
+    <button class="btn" id="muteBtn" aria-label="Mute">
+      <svg id="volIcon" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+    </button>
+    <div class="slider-group" style="max-width: 90px;">
+      <input type="range" id="vol" min="0" max="1" step="0.01" value="1" aria-label="Volume">
+    </div>
+    <div class="speed-wrap">
+      <input type="range" id="speedSlider" min="0.1" max="8" step="0.1" value="1" aria-label="Speed">
+      <span id="speedVal">1.0x</span>
+    </div>
+    <button class="btn" id="fsBtn" aria-label="Fullscreen">
+      <svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+    </button>
+    <button class="file-btn" id="uploadBtn">📁 Upload Video</button>
+    <input type="file" id="fileInput" accept="video/*, .mkv, .avi, .flv, .wmv, .3gp, .mov">
+  </div>
+</div>
+
+<div class="modal" id="transcodeModal">
+  <div class="modal-box">
+    <h3 id="modalTitle">⏳ Converting Video...</h3>
+    <p id="modalMsg">Your browser doesn't support this format natively. Converting to MP4 in-browser...</p>
+    <div class="progress-bar"><div class="progress-fill" id="transProg"></div></div>
+    <button class="modal-btn" id="modalClose" style="display:none;">Close</button>
+  </div>
+</div>
+
+<!-- FFmpeg.wasm for in-browser transcoding -->
+<script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/ffmpeg.min.js"></script>
+<script>
+class UniversalPlayer {
+  constructor() {
+    this.video = document.getElementById('player');
+    this.ffmpeg = null;
+    this.isSeeking = false;
+    this.initDOM();
+    this.bindEvents();
+    this.loadDefault();
+  }
+
+  initDOM() {
+    this.playBtn = document.getElementById('playBtn');
+    this.seek = document.getElementById('seek');
+    this.vol = document.getElementById('vol');
+    this.speedSlider = document.getElementById('speedSlider');
+    this.speedVal = document.getElementById('speedVal');
+    this.fsBtn = document.getElementById('fsBtn');
+    this.muteBtn = document.getElementById('muteBtn');
+    this.volIcon = document.getElementById('volIcon');
+    this.uploadBtn = document.getElementById('uploadBtn');
+    this.fileInput = document.getElementById('fileInput');
+    this.curr = document.getElementById('curr');
+    this.dur = document.getElementById('dur');
+    this.modal = document.getElementById('transcodeModal');
+    this.modalTitle = document.getElementById('modalTitle');
+    this.modalMsg = document.getElementById('modalMsg');
+    this.transProg = document.getElementById('transProg');
+    this.modalClose = document.getElementById('modalClose');
+  }
+
+  async initFFmpeg() {
+    if (this.ffmpeg) return;
+    try {
+      this.ffmpeg = new FFmpeg();
+      this.ffmpeg.on('progress', ({ progress }) => {
+        this.transProg.style.width = `${Math.min(progress * 100, 100)}%`;
+      });
+      this.ffmpeg.on('log', ({ message }) => console.log('FFmpeg:', message));
+      await this.ffmpeg.load({ coreURL: "https://unpkg.com/@ffmpeg/core@0.12.6/dist/ffmpeg-core.js" });
+    } catch (e) {
+      console.warn("FFmpeg.wasm failed to load (likely missing COOP/COEP headers). Fallback active.");
+      this.ffmpeg = null;
+    }
+  }
+
+  bindEvents() {
+    this.playBtn.addEventListener('click', () => this.togglePlay());
+    this.video.addEventListener('click', () => this.togglePlay());
+    this.video.addEventListener('timeupdate', () => this.updateProgress());
+    this.video.addEventListener('loadedmetadata', () => {
+      this.seek.max = this.video.duration;
+      this.dur.textContent = this.fmt(this.video.duration);
+    });
+    this.video.addEventListener('ended', () => { this.video.pause(); this.updatePlayUI(); });
+    
+    this.seek.addEventListener('input', (e) => { this.isSeeking = true; this.video.currentTime = parseFloat(e.target.value); });
+    this.seek.addEventListener('change', () => this.isSeeking = false);
+
+    this.vol.addEventListener('input', (e) => {
+      this.video.volume = parseFloat(e.target.value);
+      this.video.muted = false;
+      this.updateVolUI();
+    });
+    this.muteBtn.addEventListener('click', () => { this.video.muted = !this.video.muted; this.updateVolUI(); });
+
+    this.speedSlider.addEventListener('input', (e) => {
+      const rate = parseFloat(e.target.value);
+      this.video.playbackRate = rate;
+      this.speedVal.textContent = rate.toFixed(1) + 'x';
+    });
+
+    this.fsBtn.addEventListener('click', () => {
+      const el = document.querySelector('.player-container');
+      if (!document.fullscreenElement) el.requestFullscreen?.() || el.webkitRequestFullscreen?.();
+      else document.exitFullscreen?.() || document.webkitExitFullscreen?.();
+    });
+
+    this.uploadBtn.addEventListener('click', () => this.fileInput.click());
+    this.fileInput.addEventListener('change', (e) => e.target.files[0] && this.handleFile(e.target.files[0]));
+    this.modalClose.addEventListener('click', () => this.modal.style.display = 'none');
+
+    document.addEventListener('keydown', (e) => {
+      if (['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)) return;
+      switch(e.key.toLowerCase()) {
+        case ' ': e.preventDefault(); this.togglePlay(); break;
+        case 'm': this.video.muted = !this.video.muted; this.updateVolUI(); break;
+        case 'f': this.fsBtn.click(); break;
+        case 'arrowleft': this.video.currentTime -= 5; break;
+        case 'arrowright': this.video.currentTime += 5; break;
+        case 'arrowup': this.video.volume = Math.min(1, this.video.volume + 0.1); this.vol.value = this.video.volume; this.updateVolUI(); break;
+        case 'arrowdown': this.video.volume = Math.max(0, this.video.volume - 0.1); this.vol.value = this.video.volume; this.updateVolUI(); break;
+      }
+    });
+  }
+
+  togglePlay() { this.video.paused ? this.video.play().catch(()=>{}) : this.video.pause(); }
+  updatePlayUI() { this.playBtn.innerHTML = this.video.paused 
+    ? '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>' 
+    : '<svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>'; }
+
+  updateVolUI() {
+    const m = this.video.muted || this.video.volume === 0;
+    this.volIcon.innerHTML = m 
+      ? '<path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73 4.27 3z"/>'
+      : '<path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>';
+  }
+
+  updateProgress() {
+    if (!this.isSeeking) this.seek.value = this.video.currentTime;
+    this.curr.textContent = this.fmt(this.video.currentTime);
+    this.updatePlayUI();
+  }
+
+  fmt(s) { const m = Math.floor(s/60), sec = Math.floor(s%60); return `${m}:${sec.toString().padStart(2,'0')}`; }
+
+  async handleFile(file) {
+    const ext = file.name.split('.').pop().toLowerCase();
+    const url = URL.createObjectURL(file);
+
+    // 1. Check native support
+    if (this.video.canPlayType(file.type) || ['mp4','webm','ogg','mov','quicktime'].includes(ext)) {
+      this.video.src = url;
+      this.video.load();
+      this.video.play();
+      return;
+    }
+
+    // 2. Fallback to in-browser FFmpeg
+    this.modal.style.display = 'flex';
+    this.modalTitle.textContent = '⏳ Converting ' + ext.toUpperCase() + '...';
+    this.modalMsg.textContent = 'Modern browsers cannot decode this format. Transcoding to MP4 in-browser...';
+    this.transProg.style.width = '0%';
+    this.modalClose.style.display = 'none';
+
+    await this.initFFmpeg();
+    if (!this.ffmpeg) {
+      this.modalTitle.textContent = '❌ Conversion Unavailable';
+      this.modalMsg.textContent = 'In-browser transcoding requires a secure local server with COOP/COEP headers. Please run: npx serve --cors';
+      this.modalClose.style.display = 'inline-block';
+      return;
+    }
+
+    try {
+      const inputName = `input.${ext}`;
+      const outputName = 'output.mp4';
+      await this.ffmpeg.writeFile(inputName, await fetch(url).then(r => r.arrayBuffer()));
+      await this.ffmpeg.exec(['-i', inputName, '-c:v', 'libx264', '-c:a', 'aac', '-preset', 'ultrafast', '-movflags', '+faststart', outputName]);
+      const data = await this.ffmpeg.readFile(outputName);
+      const blob = new Blob([data.buffer], { type: 'video/mp4' });
+      const playUrl = URL.createObjectURL(blob);
+      
+      this.video.src = playUrl;
+      this.video.load();
+      this.video.play();
+      this.modal.style.display = 'none';
+    } catch (err) {
+      console.error(err);
+      this.modalTitle.textContent = '⚠️ Conversion Failed';
+      this.modalMsg.textContent = 'The file may be corrupted or too large for browser memory. Try converting it locally first.';
+      this.modalClose.style.display = 'inline-block';
+    }
+  }
+
+  loadDefault() {
+    this.video.src = 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4';
+    this.video.load();
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => new UniversalPlayer());
+</script>
+</body>
+</html>
